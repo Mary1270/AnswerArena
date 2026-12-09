@@ -27,7 +27,6 @@ KIND_URL = "URL"
 MAX_CRITERIA = 4
 SCORE_MAX = 10
 SCORE_TOLERANCE = 25
-WINNER_MARGIN = 10
 PAGE_CHARS = 3000
 
 ADDRESS_RE = re.compile(r"0x[0-9a-fA-F]{40}")
@@ -259,15 +258,10 @@ def _grade_agree(leader, mine, ctx) -> bool:
         if abs(theirs - ours) > SCORE_TOLERANCE:
             return False
     min_score = ctx["min_score"]
-    leader_pick = _pick_winner(leader_totals, min_score)
-    my_pick = _pick_winner(my_totals, min_score)
-    if leader_pick is None:
-        return my_pick is None or my_totals[my_pick] < min_score + WINNER_MARGIN
-    if my_totals[leader_pick] < min_score - WINNER_MARGIN:
-        return False
-    if my_pick is not None and my_totals[leader_pick] < my_totals[my_pick] - WINNER_MARGIN:
-        return False
-    return True
+    for theirs, ours in zip(leader_totals, my_totals):
+        if (theirs >= min_score) != (ours >= min_score):
+            return False
+    return _pick_winner(leader_totals, min_score) == _pick_winner(my_totals, min_score)
 
 
 def _grade_validator(leader_result, ctx) -> bool:
@@ -812,7 +806,6 @@ class AnswerArena(gl.Contract):
             "max_answers": self.MAX_ANSWERS, "max_criteria": MAX_CRITERIA, "score_max": SCORE_MAX,
             "max_title": self.MAX_TITLE, "max_details": self.MAX_DETAILS, "max_text_answer": self.MAX_TEXT_ANSWER,
             "max_url": self.MAX_URL, "max_reason": self.MAX_REASON, "score_tolerance": SCORE_TOLERANCE,
-            "winner_margin": WINNER_MARGIN,
         }, sort_keys=True)
 
     @gl.public.view

@@ -231,20 +231,51 @@ class TestValidator(unittest.TestCase):
         return {"ok": ok, "error": "", "scores": rows, "notes": ["n"] * len(rows), "fetched": [True] * len(rows)}
 
     def test_agree_on_close_scores_and_same_pick(self):
-        self.assertTrue(m._grade_agree(self.sheet([[8, 8], [4, 4]]), self.sheet([[7, 9], [5, 5]]), self.CTX))
+        self.assertTrue(m._grade_agree(self.sheet([[8, 8], [4, 4]]), self.sheet([[7, 9], [4, 5]]), self.CTX))
 
     def test_reject_far_scores(self):
         self.assertFalse(m._grade_agree(self.sheet([[10, 10], [0, 0]]), self.sheet([[5, 5], [6, 6]]), self.CTX))
 
-    def test_close_race_is_accepted_within_margin(self):
-        self.assertTrue(m._grade_agree(self.sheet([[8, 8], [7, 8]]), self.sheet([[7, 8], [8, 8]]), self.CTX))
+    def test_close_scores_same_winner_agree(self):
+        self.assertTrue(m._grade_agree(self.sheet([[8, 8], [7, 8]]), self.sheet([[9, 8], [7, 7]]), self.CTX))
 
-    def test_reject_clearly_worse_pick(self):
-        self.assertFalse(m._grade_agree(self.sheet([[8, 8], [6, 6]]), self.sheet([[6, 6], [9, 9]]), self.CTX))
+    def test_close_scores_different_winner_rejected(self):
+        self.assertFalse(m._grade_agree(self.sheet([[8, 8], [7, 8]]), self.sheet([[7, 8], [8, 8]]), self.CTX))
+        self.assertFalse(m._grade_agree(self.sheet([[8, 8], [8, 7]]), self.sheet([[8, 7], [8, 8]]), self.CTX))
 
-    def test_no_winner_needs_validator_near_threshold(self):
-        self.assertTrue(m._grade_agree(self.sheet([[4, 4], [3, 3]]), self.sheet([[5, 5], [3, 3]]), self.CTX))
-        self.assertFalse(m._grade_agree(self.sheet([[4, 4], [3, 3]]), self.sheet([[7, 7], [3, 3]]), self.CTX))
+    def test_tie_goes_to_earliest_for_both(self):
+        self.assertTrue(m._grade_agree(self.sheet([[8, 8], [8, 8]]), self.sheet([[7, 7], [7, 7]]), self.CTX))
+        self.assertFalse(m._grade_agree(self.sheet([[8, 8], [8, 8]]), self.sheet([[7, 7], [8, 8]]), self.CTX))
+
+    def test_opposite_sides_of_pass_mark_rejected(self):
+        self.assertFalse(m._grade_agree(self.sheet([[5, 5], [1, 1]]), self.sheet([[4, 5], [1, 1]]), self.CTX))
+        self.assertFalse(m._grade_agree(self.sheet([[4, 5], [1, 1]]), self.sheet([[5, 5], [1, 1]]), self.CTX))
+
+    def test_pass_versus_refund_rejected(self):
+        self.assertFalse(m._grade_agree(self.sheet([[6, 6], [1, 1]]), self.sheet([[4, 4], [1, 1]]), self.CTX))
+        self.assertFalse(m._grade_agree(self.sheet([[4, 4], [1, 1]]), self.sheet([[6, 6], [1, 1]]), self.CTX))
+
+    def test_both_refund_agree_even_if_scores_differ(self):
+        self.assertTrue(m._grade_agree(self.sheet([[4, 4], [3, 3]]), self.sheet([[2, 2], [4, 4]]), self.CTX))
+
+    def test_no_second_winner_via_other_eligible_answer(self):
+        self.assertFalse(m._grade_agree(self.sheet([[8, 8], [3, 3]]), self.sheet([[8, 8], [6, 6]]), self.CTX))
+
+    def test_validator_hook_with_wrong_winner_records_nothing(self):
+        c = fresh()
+        q = post(c)
+        answer(c, q, ALICE)
+        answer(c, q, BOB, "Roughly 93 C, lower pressure at altitude.")
+        close(c, q)
+
+        def hook(result, validator):
+            swapped = dict(result, scores=[list(result["scores"][1]), list(result["scores"][0])])
+            if not validator(gl.vm.Return(swapped)):
+                raise gl.vm.UserError("validators rejected the leader result")
+        gl.vm.validator_hook = hook
+        expect_error(self, grade, c, q, Model({"a0": [9, 9, 9], "a1": [8, 8, 8]}))
+        self.assertEqual(call(c, "get_question", q)["status"], "OPEN")
+        gl.vm.validator_hook = None
 
     def test_shape_and_failure(self):
         self.assertFalse(m._grade_agree(self.sheet([[8, 8]]), self.sheet([[8, 8], [1, 1]]), self.CTX))
